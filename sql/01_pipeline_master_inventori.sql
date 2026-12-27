@@ -43,14 +43,10 @@ data_bersih AS (
     TRIM(CAST(kode_barang AS STRING)) AS kode_barang,
     TRIM(CAST(nama_barang AS STRING)) AS nama_barang,
     TRIM(COALESCE(CAST(kategori AS STRING), 'Lainnya')) AS kategori,
-    -- 1) Buang '.00' di akhir string (format desimal CSV)
-    -- 2) Buang semua karakter selain angka ('Rp', titik ribuan, spasi)
     SAFE_CAST(
       REGEXP_REPLACE(
         REGEXP_REPLACE(TRIM(CAST(harga_raw AS STRING)), r'\.00$', ''),
-        r'[^0-9]', ''
-      ) AS FLOAT64
-    ) AS harga,
+        r'[^0-9]', '') AS FLOAT64) AS harga,
     SAFE_CAST(stok_raw AS INT64) AS stok
   FROM data_gabungan
   WHERE kode_barang IS NOT NULL
@@ -72,3 +68,6 @@ SELECT
     ELSE 'Healthy'
   END AS status_stok
 FROM data_bersih;
+
+SELECT *
+FROM `proyek-518706.inventori_porto.master_inventori`
