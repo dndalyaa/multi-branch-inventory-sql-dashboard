@@ -1,0 +1,16 @@
+SELECT
+  kategori,
+  COUNT(DISTINCT nama_barang) AS jml_produk_unik,
+  SUM(stok) AS total_unit_stok,
+  CAST(ROUND(SUM(total_nilai_stok), 0) AS INT64) AS total_nilai_aset,
+  ROUND(
+    SUM(total_nilai_stok) * 100.0 / SUM(SUM(total_nilai_stok)) OVER(),
+    2
+  ) AS persen_nilai_aset,
+  COUNTIF(status_stok = 'Out of Stock') AS jml_out_of_stock,
+  COUNTIF(status_stok = 'Low Stock') AS jml_low_stock,
+  COUNTIF(status_stok = 'Healthy') AS jml_healthy,
+  COUNTIF(status_stok = 'Overstock') AS jml_overstock
+FROM `proyek-518706.inventori_porto.master_inventori`
+GROUP BY kategori
+ORDER BY total_nilai_aset DESC;
