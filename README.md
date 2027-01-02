@@ -1,31 +1,31 @@
-# Multi-Branch Inventory Data Pipeline and Executive Dashboard
+# Pipeline Data Inventori Multi-Cabang dan Dashboard Eksekutif
 
-An end-to-end data cleaning, exploratory analysis, and business intelligence project built with **Google BigQuery (SQL)** and **Google Looker Studio**. Using an open-source **Kaggle** multi-branch inventory dataset, this project consolidates 9 disconnected branch tables with inconsistent schemas into a single clean master table (`master_inventori`) and visualizes stock health, asset distribution, and stockout risks in an interactive executive dashboard.
+Proyek *end-to-end* pembersihan data, analisis eksploratif, dan *business intelligence* yang dibangun menggunakan Google BigQuery (SQL) dan Google Looker Studio. Memanfaatkan dataset inventori multi-cabang *open-source* dari Kaggle, proyek ini menyatukan 9 tabel cabang yang terpisah dengan skema tidak konsisten ke dalam satu tabel master yang bersih (`master_inventori`), lalu memvisualisasikan kesehatan stok, distribusi aset, dan risiko kekosongan stok dalam dashboard eksekutif interaktif.
 
-## Tools & Technologies
+## Alat & Teknologi
 - **Data Warehouse & ETL:** Google BigQuery (Standard SQL)
-- **Data Visualization & BI:** Google Looker Studio
-- **Dataset Source:** Open-Source Kaggle Dataset
-- **Live Dashboard:** [Dashboard Looker Studio
-](https://datastudio.google.com/u/0/reporting/6705fd52-1e44-4861-ae41-72f0f4a2878e/page/YE1FG/edit)
-## Project Overview & Key Metrics
-| Metric | Value | Note |
+- **Visualisasi Data & BI:** Google Looker Studio
+- **Sumber Dataset:** Dataset Open-Source Kaggle
+- **Dashboard Interaktif:** [Dashboard Looker Studio](https://datastudio.google.com/u/0/reporting/6705fd52-1e44-4861-ae41-72f0f4a2878e/page/YE1FG/edit)
+
+## Ringkasan Proyek & Metrik Utama
+| Metrik | Nilai | Keterangan |
 | :--- | :--- | :--- |
-| Clean Records | 8,173 rows | 1 row = 1 branch SKU record |
-| Branches Consolidated | 9 branches | `cabang1` – `cabang9` |
-| Unique Products | 81 products | Counted via `DISTINCT nama_barang` |
-| Total Stock Units | 311,507 units | Across all branches |
-| Total Inventory Asset Value | Rp 4.14B | Sum of `harga * stok` |
+| Data Bersih | 8.173 baris | 1 baris = 1 catatan SKU cabang |
+| Cabang yang Digabung | 9 cabang | `cabang1` sampai `cabang9` |
+| Produk Unik | 81 produk | Dihitung melalui `DISTINCT nama_barang` |
+| Total Unit Stok | 311.507 unit | Di seluruh cabang |
+| Total Nilai Aset Inventori | Rp 4,14 miliar | Penjumlahan `harga * stok` |
 
-## Data Quality Challenges
-Before analysis, the 9 raw branch tables suffered from several structural and formatting issues:
-- **Inconsistent column schemas and typos** across branches (e.g., `nmaa_barang`, `kd_rbg`, `jenis_barng`, `sotck`, `i_dproduk`, `tqy`, `prodct_name`, `jeins_barang`).
-- **Mixed price formats** combining currency symbols (`Rp`), spaces, Indonesian thousand-separator dots (e.g., `67.000`, `Rp1.000`), and trailing decimal suffixes (e.g., `65000.00`).
-- **Missing values** including `NULL` or empty `nama_barang` records and `NULL` category labels.
-- **Unstandardized SKU codes** across branches — the exact same product could carry completely different IDs (e.g., **Beras Rojolele 5kg** appeared under **124 distinct SKU codes** across the 9 branches).
+## Tantangan Kualitas Data
+Sebelum dianalisis, 9 tabel cabang mentah memiliki beberapa kendala struktur dan format:
+- **Skema kolom tidak konsisten dan salah ketik** antar cabang (contoh: `nmaa_barang`, `kd_rbg`, `jenis_barng`, `sotck`, `i_dproduk`, `tqy`, `prodct_name`, `jeins_barang`).
+- **Format harga bercampur** antara simbol mata uang Rp, spasi, titik pemisah ribuan (contoh: 67.000, Rp1.000), dan akhiran desimal (contoh: 65000.00).
+- **Nilai kosong (*missing values*)** termasuk `NULL` atau teks kosong pada `nama_barang` serta label kategori yang bernilai `NULL`.
+- **Kode SKU tidak seragam** antar cabang, sehingga produk yang sama persis bisa memiliki ID berbeda (contoh: Beras Rojolele 5kg muncul dalam 124 kode SKU berbeda di 9 cabang).
 
-### Schema Harmonization Map
-| Branch | Raw SKU Column | Raw Product Column | Raw Category Column | Raw Price Column | Raw Stock Column |
+### Peta Penyeragaman Skema
+| Cabang | Kolom SKU Mentah | Kolom Produk Mentah | Kolom Kategori Mentah | Kolom Harga Mentah | Kolom Stok Mentah |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | Cabang 01 | `kd_brg` | `nmaa_barang` | `category` | `price` | `stock` |
 | Cabang 02 | `id_produk` | `item` | `kategori` | `harga_jual` | `stock` |
@@ -37,87 +37,50 @@ Before analysis, the 9 raw branch tables suffered from several structural and fo
 | Cabang 08 | `product_id` | `prodct_name` | `jenis_barang` | `harga_jual` | `qty` |
 | Cabang 09 | `barcode` | `nma_produk` | `jeins_barang` | `nominal` | `stok_sisa` |
 
-## SQL Data Cleaning & Transformation Pipeline
-All 9 branch tables were merged via `UNION ALL` with unified column aliases, filtered to remove missing keys and blank product names, cleaned using nested `REGEXP_REPLACE` and `SAFE_CAST`, and enriched with calculated business fields (`total_nilai_stok` and `status_stok`).
+## Pipeline Pembersihan & Transformasi Data
+Seluruh 9 tabel cabang digabungkan menggunakan `UNION ALL` dengan alias kolom yang seragam, disaring untuk menghapus kunci atau nama produk yang kosong, dibersihkan memakai `REGEXP_REPLACE` bersarang dan `SAFE_CAST` (menghapus akhiran .00 lebih dulu lalu karakter non-angka), serta diperkaya dengan kolom bisnis turunan (`total_nilai_stok` dan `status_stok`). Skrip lengkapnya tersedia di folder `sql/`.
 
-```sql
--- Core cleaning and feature engineering logic (see full pipeline in /sql)
-data_bersih AS (
-  SELECT
-    nama_cabang,
-    TRIM(CAST(kode_barang AS STRING)) AS kode_barang,
-    TRIM(CAST(nama_barang AS STRING)) AS nama_barang,
-    TRIM(COALESCE(CAST(kategori AS STRING), 'Lainnya')) AS kategori,
-    -- Strip trailing '.00' decimals first, then remove non-digit characters
-    SAFE_CAST(
-      REGEXP_REPLACE(
-        REGEXP_REPLACE(TRIM(CAST(harga_raw AS STRING)), r'\.00$', ''),
-        r'[^0-9]', ''
-      ) AS FLOAT64
-    ) AS harga,
-    SAFE_CAST(stok_raw AS INT64) AS stok
-  FROM data_gabungan
-  WHERE kode_barang IS NOT NULL
-    AND nama_barang IS NOT NULL
-    AND TRIM(CAST(nama_barang AS STRING)) != '')
-SELECT
-  nama_cabang,
-  kode_barang,
-  nama_barang,
-  kategori,
-  harga,
-  stok,
-  (COALESCE(harga, 0) * COALESCE(stok, 0)) AS total_nilai_stok,
-  CASE
-    WHEN stok <= 0 THEN 'Out of Stock'
-    WHEN stok <= 5 THEN 'Low Stock'
-    WHEN stok >= 50 THEN 'Overstock'
-    ELSE 'Healthy'
-  END AS status_stok
-FROM data_bersih;
-```
+### Aturan Klasifikasi Status Stok
+- **Out of Stock:** `stok` ≤ 0
+- **Low Stock:** 1 ≤ `stok` ≤ 5
+- **Healthy:** 6 ≤ `stok` ≤ 49
+- **Overstock:** `stok` ≥ 50
 
-### Stock Status Classification Rules
-- **Out of Stock:** `stok <= 0`
-- **Low Stock:** `1 <= stok <= 5`
-- **Healthy:** `6 <= stok <= 49`
-- **Overstock:** `stok >= 50`
+## Temuan Utama
 
-## Key Findings
-
-### Category Performance Summary
-| Category | Unique Products | Stock Units | Asset Value | Out of Stock | Overstock |
+### Ringkasan Performa per Kategori
+| Kategori | Produk Unik | Unit Stok | Nilai Aset | Out of Stock | Overstock |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| Sembako | 14 | 50,531 | Rp 1.39B | 149 | 581 |
-| Lainnya* | 81 | 43,021 | Rp 574.8M | 139 | 500 |
-| Rokok | 5 | 20,820 | Rp 574.2M | 31 | 215 |
-| Pembersih | 7 | 25,840 | Rp 379.5M | 64 | 288 |
-| Perawatan Bayi | 2 | 6,833 | Rp 338.4M | 17 | 82 |
-| Perawatan Pribadi | 13 | 47,651 | Rp 312.4M | 117 | 545 |
-| Minuman | 19 | 68,632 | Rp 287.6M | 172 | 766 |
-| Bumbu | 8 | 31,500 | Rp 236.7M | 71 | 350 |
-| Makanan | 5 | 16,679 | Rp 45.8M | 51 | 198 |
+| Sembako | 14 | 50.531 | Rp 1,39 miliar | 149 | 581 |
+| Lainnya* | 81 | 43.021 | Rp 574,8 juta | 139 | 500 |
+| Rokok | 5 | 20.820 | Rp 574,2 juta | 31 | 215 |
+| Pembersih | 7 | 25.840 | Rp 379,5 juta | 64 | 288 |
+| Perawatan Bayi | 2 | 6.833 | Rp 338,4 juta | 17 | 82 |
+| Perawatan Pribadi | 13 | 47.651 | Rp 312,4 juta | 117 | 545 |
+| Minuman | 19 | 68.632 | Rp 287,6 juta | 172 | 766 |
+| Bumbu | 8 | 31.500 | Rp 236,7 juta | 71 | 350 |
+| Makanan | 5 | 16.679 | Rp 45,8 juta | 51 | 198 |
 
-*\*`Lainnya` includes records whose raw category was `NULL` and imputed using `COALESCE`, which is why all 81 unique product names appear at least once under this label.*
+*\*`Lainnya` mencakup catatan yang kategori aslinya bernilai `NULL` lalu diisi menggunakan `COALESCE`, sehingga seluruh 81 nama produk unik muncul setidaknya satu kali di bawah label ini.*
 
-### Analytical Highlights
-- **Asset Concentration:** **Sembako** leads total inventory value at **33.57% (Rp 1.39B)**, followed by **Lainnya (13.89%)** and **Rokok (13.87%)**.
-- **Stockout & Overstock Hotspots:** **Minuman** records both the highest **Out of Stock** count (**172 records**) and the highest **Overstock** count (**766 records**), signaling uneven stock allocation across branches.
-- **Branch Variance:** **Cabang 08** holds the highest asset value (**Rp 503.9M**) compared to **Cabang 04** (**Rp 408.2M**), while **Cabang 01** records **105 Out of Stock** records.
-- **SKU Fragmentation:** Because raw `kode_barang` values are inconsistent across branches, tracking product diversity via `COUNT(DISTINCT nama_barang)` (**81 products**) prevents misleading inflation caused by unstandardized IDs.
+### Poin Analisis Penting
+- **Konsentrasi Aset:** Sembako memimpin total nilai inventori sebesar 33,57% (Rp 1,39 miliar), diikuti Lainnya (13,89%) dan Rokok (13,87%).
+- **Titik Rawan Stok Kosong & Berlebih:** Minuman mencatat jumlah Out of Stock tertinggi (172 baris) sekaligus Overstock tertinggi (766 baris), menandakan alokasi stok yang belum merata antar cabang.
+- **Variasi Antar Cabang:** Cabang 08 memegang nilai aset tertinggi (Rp 503,9 juta) dibandingkan Cabang 04 (Rp 408,2 juta), sementara Cabang 01 mencatat 105 baris Out of Stock.
+- **Fragmentasi SKU:** Karena nilai `kode_barang` mentah tidak konsisten antar cabang, penghitungan keragaman produk menggunakan `COUNT(DISTINCT nama_barang)` (81 produk) mencegah penggelembungan angka akibat ID yang belum terstandarisasi.
 
-## Actionable Recommendations
-- Prioritize internal stock transfers by shifting Overstock items (>= 50 units) to Low or Out of Stock branches (<= 5 units) before reordering.
-- Unify fragmented branch codes into one centralized Master SKU catalog across all 9 branches.
-- Track high-frequency Out of Stock products dynamically using interactive Looker Studio filters.
+## Rekomendasi Tindak Lanjut
+- Memprioritaskan transfer stok internal dengan memindahkan barang Overstock (≥ 50 unit) ke cabang yang berstatus Low Stock atau Out of Stock (≤ 5 unit) sebelum melakukan pemesanan ulang.
+- Menyatukan kode cabang yang terpecah ke dalam satu katalog Master SKU terpusat di seluruh 9 cabang.
+- Memantau produk yang sering mengalami Out of Stock secara dinamis menggunakan filter interaktif di Looker Studio.
 
-## Executive Dashboard (Looker Studio)
-Built with a clean monochrome slate-blue theme for executive readability:
-- **Interactive Filter Controls:** Filter dynamically by branch (`nama_cabang`), category (`kategori`), status (`status_stok`), and product search.
-- **KPI Scorecards:** Total Asset Value, Total Stock Units, Unique Products, and Total Branches.
-- **Visualizations:** Horizontal Bar Chart (*Total Asset Value by Branch*), Donut Chart (*Asset Contribution by Category*), 100% Stacked Bar Chart (*Stock Health Status Distribution*), Category Performance Table, and Funnel Chart (*Top 10 Out of Stock Products*).
+## Dashboard Eksekutif (Looker Studio)
+Dibangun dengan tema monokrom biru-slate agar mudah dibaca oleh manajemen:
+- **Kontrol Filter Interaktif:** filter dinamis berdasarkan cabang (`nama_cabang`), kategori (`kategori`), status (`status_stok`), dan pencarian produk.
+- **Kartu Skor KPI:** Total Nilai Aset, Total Unit Stok, Produk Unik, dan Total Cabang.
+- **Visualisasi:** Horizontal Bar Chart (*Total Asset Value by Branch*), Donut Chart (*Asset Contribution by Category*), 100% Stacked Bar Chart (*Stock Health Status Distribution*), tabel performa kategori, dan Funnel Chart (*Top 10 Out of Stock Products*).
 
-## Repository Structure
+## Struktur Repository
 ```text
 multi-branch-inventory-sql-dashboard/
 ├── sql/
